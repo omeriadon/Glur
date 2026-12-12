@@ -47,8 +47,8 @@ Here are all optional parameters:
 
 ```swift
 .glur(radius: 8.0, // The total radius of the blur effect when fully applied.
-      offset: 0.3, // The distance from the view's edge to where the effect begins, relative to the view's size.
-      interpolation: 0.4, // The distance from the offset to where the effect is fully applied, relative to the view's size.
+      offset: 30.0, // The position in points where the effect begins.
+      interpolation: 40.0, // The distance from the offset, moving in direction, to full blur.
       direction: .down, // The direction in which the effect is applied.
       noise: 0.1, // The amount of noise that should be applied to the view.
       drawingGroup: true // Whether or not to pre-render the modified view with `drawingGroup()`.
@@ -60,25 +60,25 @@ Here are all optional parameters:
 Where the effect lands is described by a `GlurMask`, a grayscale ramp in which an intensity of `0` leaves the view untouched and an intensity of `1` applies the full radius. The parameters above are shorthand for the default one, so these two are the same effect:
 
 ```swift
-.glur(radius: 8.0, offset: 0.3, interpolation: 0.4, direction: .down)
-.glur(radius: 8.0, mask: .linear(direction: .down, offset: 0.3, interpolation: 0.4))
+.glur(radius: 8.0, offset: 30.0, interpolation: 40.0, direction: .down)
+.glur(radius: 8.0, mask: .linear(direction: .down, offset: 30.0, interpolation: 40.0))
 ```
 
 Passing a mask directly opens up the shapes the shorthand can't spell:
 
 ```swift
-.glur(radius: 8.0, mask: .radial(offset: 0.2, interpolation: 0.5)) // Sharp in the middle, blurred towards the corners
-.glur(radius: 8.0, mask: .radial(offset: 0.2, interpolation: 0.5, spread: 2.5)) // The same, reaching much further out
+.glur(radius: 8.0, mask: .radial(offset: 20.0, interpolation: 50.0)) // Sharp in the middle, blurred outwards
+.glur(radius: 8.0, mask: .radial(offset: 20.0, interpolation: 50.0, spread: 250.0)) // The same, reaching much further out
 .glur(radius: 8.0, mask: .linear(stops: [.init(intensity: 1.0, location: 0.0), // Blurred at both ends, sharp in the middle
                                          .init(intensity: 0.0, location: 0.5),
                                          .init(intensity: 1.0, location: 1.0)]))
 ```
 
-`spread` is how far a radial mask reaches, as a multiple of the view's longest side. At `1.0` the ramp finishes at the far edge; larger values push it outwards, so the falloff is wider and gentler and the corners never reach the full radius.
+`offset`, `interpolation`, `spread`, and explicit radial radii are measured in Apple layout points. For directional masks, `offset` is a position measured from the top on the vertical axis or from the left edge on the horizontal axis. `interpolation` continues from that position in `direction`. Their visual distances remain constant when the target view changes size. Gradient stop locations and `UnitPoint` values remain normalized from `0` to `1`.
 
 #### Any view can be a mask
 
-Every mask is a SwiftUI gradient underneath — `.linear` is a `LinearGradient`, `.radial` a `RadialGradient` — drawn into a square with `ImageRenderer` and stretched to fit. `.view()` hands that same pipeline something of your own, which covers everything the built-in ramps can't spell: angular, elliptical and mesh gradients, shapes, text, images.
+Every mask is a SwiftUI gradient underneath — `.linear` is a `LinearGradient`, `.radial` a `RadialGradient`. Built-in masks are drawn at the target view's actual size so point distances stay fixed. `.view()` hands that pipeline something of your own, which covers everything the built-in ramps can't spell: angular, elliptical and mesh gradients, shapes, text, images. Custom view and bitmap masks are stretched to fit.
 
 ```swift
 .glur(radius: 8.0, mask: .view(AngularGradient(colors: [.black, .clear], center: .center)))
@@ -89,7 +89,7 @@ Every mask is a SwiftUI gradient underneath — `.linear` is a `LinearGradient`,
 Only **opacity** matters, whichever mask you use. It's flattened to white carrying that alpha, so colors are ignored and `.black` to `.clear` reads the same as `.white` to `.clear`.
 
 > [!NOTE]
-> The built-in gradients depend only on their own parameters, never on the size of the view, so they're drawn once and cached. A `.view()` mask can't be cached that way and is redrawn whenever the effect updates — prefer a built-in mask where one will do.
+> Built-in gradients are cached by their parameters and target size. A `.view()` mask can't be cached that way and is redrawn whenever the effect updates — prefer a built-in mask where one will do.
 
 > [!WARNING]  
 > When being used in the iOS simulator, SwiftUI shader effects may not be displayed if the view exceeds 545 points in either dimension. Please note that, on a physical device, the effect should work as intented. 
@@ -105,7 +105,7 @@ import GlurBackdrop
 
 content
     .overlay(alignment: .top) {
-        GlurView(radius: 12.0, offset: 0.0, interpolation: 1.0, direction: .up)
+        GlurView(radius: 12.0, offset: 100.0, interpolation: 100.0, direction: .up)
             .frame(height: 120)
     }
 ```

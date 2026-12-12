@@ -16,18 +16,19 @@ import CoreGraphics
 ///
 /// ```swift
 /// // The default effect, spelled out
-/// .glur(radius: 8.0, mask: .linear(direction: .down, offset: 0.3, interpolation: 0.4))
+/// .glur(radius: 8.0, mask: .linear(direction: .down, offset: 30.0, interpolation: 40.0))
 ///
 /// // Sharp in the middle, blurred towards the corners
-/// .glur(radius: 8.0, mask: .radial(offset: 0.2, interpolation: 0.5))
+/// .glur(radius: 8.0, mask: .radial(offset: 20.0, interpolation: 50.0))
 ///
 /// // Anything SwiftUI can draw
 /// .glur(radius: 8.0, mask: .view(AngularGradient(colors: [.black, .clear], center: .center)))
 /// ```
 ///
-/// Every mask is a SwiftUI gradient underneath, drawn into a square and stretched to fit
-/// the view. Only **opacity** is read, so colors are ignored: `.black` to `.clear` reads
-/// the same as `.white` to `.clear`.
+/// Every mask is a SwiftUI gradient underneath. Built-in masks are drawn at the target
+/// view's size, while custom view and image masks are stretched to fit. Only **opacity**
+/// is read, so colors are ignored: `.black` to `.clear` reads the same as `.white` to
+/// `.clear`.
 public struct GlurMask {
     /// A point along the mask's ramp.
     public struct Stop: Hashable {
@@ -45,7 +46,7 @@ public struct GlurMask {
 
     internal enum Shape: Hashable {
         /// Resolved against the layout direction when the mask is drawn.
-        case directional(BlurDirection)
+        case directional(BlurDirection, offset: CGFloat, interpolation: CGFloat)
         case linear(startPoint: UnitPoint, endPoint: UnitPoint)
         case radial(center: UnitPoint, startRadius: CGFloat, endRadius: CGFloat)
     }
@@ -65,18 +66,25 @@ public struct GlurMask {
 
     // MARK: - Gradients
 
-    /// A gradient that begins at `offset` from the view's edge and reaches the full
-    /// radius `interpolation` later, both relative to the view's size.
+    /// A gradient that begins at `offset` on its axis and reaches the full radius
+    /// `interpolation` points in `direction`.
     ///
     /// - Parameters:
     ///   - direction: The direction in which the effect is applied.
-    ///   - offset: The distance from the view's edge to where the effect begins, relative to the view's size.
-    ///   - interpolation: The distance from the offset to where the effect is fully applied, relative to the view's size.
+    ///   - offset: The position in points where the effect begins, measured from the
+    ///   top for vertical directions and from the left edge for horizontal directions.
+    ///   - interpolation: The distance in points from the offset, moving in `direction`,
+    ///   to where the effect is fully applied.
     public static func linear(direction: BlurDirection = .down,
-                              offset: CGFloat = 0.3,
-                              interpolation: CGFloat = 0.4) -> GlurMask {
-        GlurMask(source: .ramp(Ramp(shape: .directional(direction),
-                                    stops: ramp(offset: offset, interpolation: interpolation))))
+                              offset: CGFloat = 30.0,
+                              interpolation: CGFloat = 40.0) -> GlurMask {
+        assert(offset >= 0.0, "Offset must be greater than or equal to 0")
+        assert(interpolation >= 0.0, "Interpolation must be greater than or equal to 0")
+
+        return GlurMask(source: .ramp(Ramp(shape: .directional(direction,
+                                                               offset: offset,
+                                                               interpolation: interpolation),
+                                           stops: [])))
     }
 
     /// A gradient running between two points in the view's unit space.
@@ -91,32 +99,40 @@ public struct GlurMask {
     ///
     /// - Parameters:
     ///   - center: The point the effect radiates from, in the view's unit space.
-    ///   - offset: The distance from the center to where the effect begins, relative to the spread.
-    ///   - interpolation: The distance from the offset to where the effect is fully applied, relative to the spread.
-    ///   - spread: How far the gradient reaches, as a multiple of the view's longest side.
-    ///   A value of `1.0` reaches the far edge; larger values push the ramp outwards, so
-    ///   the falloff is wider and gentler and the corners never reach the full radius.
+    ///   - offset: The distance in points from the center to where the effect begins.
+    ///   - interpolation: The distance in points from the offset to where the effect is fully applied.
+    ///   - spread: How far the gradient reaches from its center, in points.
     public static func radial(center: UnitPoint = .center,
-                              offset: CGFloat = 0.3,
-                              interpolation: CGFloat = 0.4,
-                              spread: CGFloat = 1.0) -> GlurMask {
-        GlurMask(source: .ramp(Ramp(shape: .radial(center: center,
-                                                   startRadius: 0.0,
-                                                   endRadius: max(spread, .ulpOfOne)),
-                                    stops: ramp(offset: offset, interpolation: interpolation))))
+                              offset: CGFloat = 30.0,
+                              interpolation: CGFloat = 40.0,
+                              spread: CGFloat = 100.0) -> GlurMask {
+        assert(offset >= 0.0, "Offset must be greater than or equal to 0")
+        assert(interpolation >= 0.0, "Interpolation must be greater than or equal to 0")
+        assert(spread >= 0.0, "Spread must be greater than or equal to 0")
+
+        let endRadius = max(spread, .ulpOfOne)
+        return GlurMask(source: .ramp(Ramp(shape: .radial(center: center,
+                                                          startRadius: 0.0,
+                                                          endRadius: endRadius),
+                                           stops: ramp(offset: offset,
+                                                       interpolation: interpolation,
+                                                       length: endRadius))))
     }
 
     /// A gradient radiating from a point, with explicit stops and radii.
     ///
-    /// The radii are relative to the view's longest side.
+    /// The radii are measured in points.
     public static func radial(stops: [Stop],
                               center: UnitPoint = .center,
                               startRadius: CGFloat = 0.0,
-                              endRadius: CGFloat = 1.0) -> GlurMask {
-        GlurMask(source: .ramp(Ramp(shape: .radial(center: center,
-                                                   startRadius: startRadius,
-                                                   endRadius: endRadius),
-                                    stops: stops)))
+                              endRadius: CGFloat = 100.0) -> GlurMask {
+        assert(startRadius >= 0.0, "Start radius must be greater than or equal to 0")
+        assert(endRadius >= 0.0, "End radius must be greater than or equal to 0")
+
+        return GlurMask(source: .ramp(Ramp(shape: .radial(center: center,
+                                                          startRadius: startRadius,
+                                                          endRadius: endRadius),
+                                           stops: stops)))
     }
 
     // MARK: - Custom
@@ -151,9 +167,13 @@ public struct GlurMask {
     ///
     /// When the ramp would run past the far end it is truncated rather than squeezed, so
     /// the part that is visible keeps the slope that was asked for.
-    private static func ramp(offset: CGFloat, interpolation: CGFloat) -> [Stop] {
-        let start = min(max(offset, 0.0), 1.0)
-        let end = start + max(interpolation, 0.0)
+    private static func ramp(offset: CGFloat,
+                             interpolation: CGFloat,
+                             length: CGFloat) -> [Stop] {
+        let length = max(length, .ulpOfOne)
+        let start = min(max(offset/length, 0.0), 1.0)
+        let distance = max(interpolation/length, 0.0)
+        let end = start + distance
 
         guard end > 1.0 else {
             // Kept apart, so a zero interpolation is a hard edge rather than undefined.
@@ -161,7 +181,7 @@ public struct GlurMask {
                     Stop(intensity: 1.0, location: max(end, start + .ulpOfOne))]
         }
 
-        let truncated = interpolation > 0.0 ? (1.0 - start)/interpolation : 1.0
+        let truncated = distance > 0.0 ? (1.0 - start)/distance : 1.0
         return [Stop(intensity: 0.0, location: start),
                 Stop(intensity: min(truncated, 1.0), location: 1.0)]
     }
@@ -181,24 +201,23 @@ extension GlurMask {
             Image(decorative: image, scale: 1.0)
                 .resizable()
         case .ramp(let ramp):
-            let resolved = ramp.resolved(with: layoutDirection)
-            let stops = resolved.stops.map {
-                Gradient.Stop(color: .white.opacity($0.intensity), location: $0.location)
-            }
+            GeometryReader { proxy in
+                let resolved = ramp.resolved(with: layoutDirection, size: proxy.size)
+                let stops = resolved.stops.map {
+                    Gradient.Stop(color: .white.opacity($0.intensity), location: $0.location)
+                }
 
-            switch resolved.shape {
-            case .radial(let center, let startRadius, let endRadius):
-                GeometryReader { proxy in
-                    let side = max(proxy.size.width, proxy.size.height)
+                switch resolved.shape {
+                case .radial(let center, let startRadius, let endRadius):
                     RadialGradient(stops: stops,
                                    center: center,
-                                   startRadius: startRadius*side,
-                                   endRadius: endRadius*side)
+                                   startRadius: startRadius,
+                                   endRadius: endRadius)
+                case .linear(let startPoint, let endPoint):
+                    LinearGradient(stops: stops, startPoint: startPoint, endPoint: endPoint)
+                case .directional:
+                    EmptyView()
                 }
-            case .linear(let startPoint, let endPoint):
-                LinearGradient(stops: stops, startPoint: startPoint, endPoint: endPoint)
-            case .directional:
-                EmptyView()
             }
         }
     }
@@ -208,36 +227,40 @@ extension GlurMask {
 
 @available(iOS 16.0, macOS 13.0, tvOS 16.0, watchOS 9.0, visionOS 1.0, *)
 extension GlurMask {
-    /// Gradients are smooth and sampled with linear filtering, so this is plenty.
+    /// Custom masks do not contain point-based geometry, so a small reusable bitmap is enough.
     private static let resolution: CGFloat = 256.0
 
-    /// The mask as a bitmap, stretched to fit the view it's applied to.
-    ///
-    /// Built-in gradients are cached by their parameters. A ``view(_:)`` mask can't be,
-    /// so it is drawn on every call.
+    /// The mask as a bitmap for a target view of `size`.
     @MainActor
-    public func cgImage(layoutDirection: LayoutDirection = .leftToRight) -> CGImage? {
+    public func cgImage(size: CGSize = CGSize(width: 256.0, height: 256.0),
+                        layoutDirection: LayoutDirection = .leftToRight) -> CGImage? {
         if case .image(let image) = source { return image }
 
         if case .ramp(let ramp) = source {
-            return Self.cache.image(for: ramp.resolved(with: layoutDirection)) {
-                Self.render(self, layoutDirection: layoutDirection)
+            let renderSize = size.nonzero
+            let resolved = ramp.resolved(with: layoutDirection, size: renderSize)
+            return Self.cache.image(for: resolved, size: renderSize) {
+                Self.render(self, size: renderSize, layoutDirection: layoutDirection)
             }
         }
 
-        return Self.render(self, layoutDirection: layoutDirection)
+        return Self.render(self,
+                           size: CGSize(width: Self.resolution, height: Self.resolution),
+                           layoutDirection: layoutDirection)
     }
 
     @MainActor
-    internal func image(layoutDirection: LayoutDirection) -> Image? {
-        guard let cgImage = cgImage(layoutDirection: layoutDirection) else { return nil }
+    internal func image(size: CGSize, layoutDirection: LayoutDirection) -> Image? {
+        guard let cgImage = cgImage(size: size, layoutDirection: layoutDirection) else { return nil }
         return Image(decorative: cgImage, scale: 1.0)
     }
 
     @MainActor
-    private static func render(_ mask: GlurMask, layoutDirection: LayoutDirection) -> CGImage? {
+    private static func render(_ mask: GlurMask,
+                               size: CGSize,
+                               layoutDirection: LayoutDirection) -> CGImage? {
         let content = mask.view(layoutDirection: layoutDirection)
-            .frame(width: resolution, height: resolution)
+            .frame(width: size.width, height: size.height)
 
         let renderer = ImageRenderer(content: content)
         renderer.scale = 1.0
@@ -271,37 +294,70 @@ extension GlurMask {
 
     private static let cache = Cache()
 
-    /// Gradients depend only on their own parameters, never on the size of the view they
-    /// end up on, so a rendered one can be held on to for as long as it's being used.
     private final class Cache {
-        private var storage: [Ramp: CGImage] = [:]
+        private struct Key: Hashable {
+            var ramp: Ramp
+            var width: CGFloat
+            var height: CGFloat
+        }
+
+        private var storage: [Key: CGImage] = [:]
         private let lock = NSLock()
 
-        func image(for ramp: Ramp, render: () -> CGImage?) -> CGImage? {
+        func image(for ramp: Ramp, size: CGSize, render: () -> CGImage?) -> CGImage? {
             lock.lock()
             defer { lock.unlock() }
 
-            if let image = storage[ramp] { return image }
+            let key = Key(ramp: ramp, width: size.width, height: size.height)
+            if let image = storage[key] { return image }
             guard let image = render() else { return nil }
 
             // Should something drive a mask continuously, drop what's there rather than
             // growing forever.
             if storage.count >= 32 { storage.removeAll(keepingCapacity: true) }
-            storage[ramp] = image
+            storage[key] = image
 
             return image
         }
     }
 }
 
-extension GlurMask.Ramp {
-    /// Turns a direction into the pair of points it describes, which is the only part of
-    /// a mask that depends on the environment.
-    func resolved(with layoutDirection: LayoutDirection) -> GlurMask.Ramp {
-        guard case .directional(let direction) = shape else { return self }
+private extension CGSize {
+    var nonzero: CGSize {
+        CGSize(width: max(width, 1.0), height: max(height, 1.0))
+    }
+}
 
-        let (startPoint, endPoint) = direction.evaluate(with: layoutDirection).unitPoints
+extension GlurMask.Ramp {
+    /// Resolves an absolute position into the direction's gradient coordinate space.
+    func resolved(with layoutDirection: LayoutDirection, size: CGSize) -> GlurMask.Ramp {
+        guard case .directional(let direction, let offset, let interpolation) = shape else {
+            return self
+        }
+
+        let evaluated = direction.evaluate(with: layoutDirection)
+        let (startPoint, endPoint) = evaluated.unitPoints
+        let length: CGFloat
+
+        switch evaluated {
+        case .down, .up:
+            length = size.height
+        case .right, .left:
+            length = size.width
+        }
+
+        let directionalOffset: CGFloat
+
+        switch evaluated {
+        case .down, .right:
+            directionalOffset = offset
+        case .up, .left:
+            directionalOffset = length - offset
+        }
+
         return GlurMask.Ramp(shape: .linear(startPoint: startPoint, endPoint: endPoint),
-                             stops: stops)
+                             stops: GlurMask.ramp(offset: directionalOffset,
+                                                  interpolation: interpolation,
+                                                  length: length))
     }
 }

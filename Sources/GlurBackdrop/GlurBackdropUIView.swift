@@ -63,7 +63,14 @@ open class GlurBackdropUIView: UIVisualEffectView {
     }
 
     private func applyParameters() {
-        filter?.apply(radius: radius, mask: glurMask.cgImage(layoutDirection: layoutDirection))
+        filter?.apply(radius: radius,
+                      mask: glurMask.cgImage(size: bounds.size,
+                                             layoutDirection: layoutDirection))
+    }
+
+    open override func layoutSubviews() {
+        super.layoutSubviews()
+        applyParameters()
     }
 
     open override func didMoveToWindow() {

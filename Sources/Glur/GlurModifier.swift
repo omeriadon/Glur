@@ -21,7 +21,7 @@ internal struct GlurModifier: ViewModifier {
     let library = ShaderLibrary.bundle(.module)
 
     var maskImage: Image? {
-        mask.image(layoutDirection: layoutDirection)
+        mask.image(size: size, layoutDirection: layoutDirection)
     }
 
     /// Every pass takes the same shape: the mask, the amount, and the view's size.

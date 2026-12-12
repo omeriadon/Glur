@@ -58,15 +58,17 @@ public struct GlurView: View {
     ///
     /// - Parameters:
     ///   - radius: The total radius of the blur effect when fully applied.
-    ///   - offset: The distance from the view's edge to where the effect begins, relative to the view's size.
-    ///   - interpolation: The distance from the offset to where the effect is fully applied, relative to the view's size.
+    ///   - offset: The position in points where the effect begins, measured from the top
+    ///   for vertical directions and from the left edge for horizontal directions.
+    ///   - interpolation: The distance in points from the offset, moving in `direction`,
+    ///   to where the effect is fully applied.
     ///   - direction: The direction in which the effect is applied.
     public init(radius: CGFloat = 8.0,
                 offset: CGFloat = 0.0,
-                interpolation: CGFloat = 1.0,
+                interpolation: CGFloat = 100.0,
                 direction: BlurDirection = .down) {
-        assert(offset >= 0.0 && offset <= 1.0, "Offset must be between 0 and 1")
-        assert(interpolation >= 0.0 && interpolation <= 1.0, "Interpolation must be between 0 and 1")
+        assert(offset >= 0.0, "Offset must be greater than or equal to 0")
+        assert(interpolation >= 0.0, "Interpolation must be greater than or equal to 0")
 
         self.init(radius: radius,
                   mask: .linear(direction: direction,
